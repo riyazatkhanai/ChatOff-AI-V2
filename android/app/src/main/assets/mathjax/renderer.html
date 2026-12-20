@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; font-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none';" />
+  <title>CHATOFF AI Offline MathJax Engine</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      overflow: hidden;
+      font-family: sans-serif;
+    }
+    #stage {
+      position: fixed;
+      left: -99999px;
+      top: 0;
+      visibility: hidden;
+      pointer-events: none;
+      white-space: nowrap;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+    #ex-probe {
+      display: inline-block;
+      width: 0;
+      height: 1ex;
+    }
+  </style>
+  <script>
+    (function () {
+      'use strict';
+
+      window.__chatoffMathJaxReady = false;
+      window.__chatoffMathJaxError = null;
+      window.__chatoffJobs = Object.create(null);
+      window.__chatoffCancelled = Object.create(null);
+
+      window.MathJax = {
+        startup: {
+          typeset: false,
+          ready: function () {
+            try {
+              MathJax.startup.defaultReady();
+              window.__chatoffMathJaxReady = true;
+            } catch (err) {
+              window.__chatoffMathJaxError = String(err && err.message ? err.message : err);
+            }
+          }
+        },
+        loader: {
+          load: []
+        },
+        tex: {
+          // Safe offline allowlist: deliberately excludes 'html', 'require', and 'autoload'
+          // to prevent arbitrary HTML/JS/CSS injection or external network loading.
+          packages: [
+            'base',
+            'ams',
+            'boldsymbol',
+            'braket',
+            'cancel',
+            'cases',
+            'color',
+            'configmacros',
+            'empheq',
+            'enclose',
+            'extpfeil',
+            'gensymb',
+            'mathtools',
+            'mhchem',
+            'newcommand',
+            'noundefined',
+            'physics',
+            'textmacros',
+            'upgreek',
+            'verb'
+          ],
+          maxMacros: 1000,
+          maxBuffer: 10240,
+          formatError: function (_jax, err) {
+            throw err;
+          }
+        },
+        svg: {
+          // Embed path definitions locally in every SVG so standalone SVG -> Canvas works
+          // reliably with zero external font files or cross-node <defs> references.
+          fontCache: 'local',
+          scale: 1
+        }
+      };
+
+      var MAX_LATEX_LENGTH = 4096;
+      var MAX_BITMAP_WIDTH = 2400;
+      var MAX_BITMAP_HEIGHT = 1600;
+      var PADDING_CSS_PX = 2;
+
+      function sanitizeHexColor(hex) {
+        if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) {
+          return hex;
+        }
+        return '#0F172A';
+      }
+
+      function parseVerticalAlignPx(svgEl, exPx) {
+        var raw = (svgEl.style && svgEl.style.verticalAlign) ? svgEl.style.verticalAlign : '';
+        var match = /^(-?\d+(?:\.\d+)?)ex$/i.exec(raw.trim());
+        if (match) {
+          return parseFloat(match[1]) * exPx;
+        }
+        var pxMatch = /^(-?\d+(?:\.\d+)?)px$/i.exec(raw.trim());
+        if (pxMatch) {
+          return parseFloat(pxMatch[1]);
+        }
+        return 0;
+      }
+
+      function measureExPx(stage, fontSizePx) {
+        var probe = document.getElementById('ex-probe');
+        if (!probe) return fontSizePx * 0.48;
+        stage.style.fontSize = fontSizePx + 'px';
+        var h = probe.getBoundingClientRect().height;
+        return (h && h > 1) ? h : (fontSizePx * 0.48);
+      }
+
+      window.chatoffIsReady = function () {
+        if (window.__chatoffMathJaxError) {
+          return 'ERROR:' + window.__chatoffMathJaxError;
+        }
+        if (window.__chatoffMathJaxReady && window.MathJax && typeof window.MathJax.tex2svg === 'function') {
+          return 'READY';
+        }
+        return 'LOADING';
+      };
+
+      window.chatoffCancelJob = function (jobId) {
+        if (!jobId) return 'OK';
+        window.__chatoffCancelled[jobId] = true;
+        delete window.__chatoffJobs[jobId];
+        return 'OK';
+      };
+
+      window.chatoffTakeResult = function (jobId) {
+        if (!jobId) return JSON.stringify({ ok: false, error: 'Missing jobId' });
+        if (Object.prototype.hasOwnProperty.call(window.__chatoffJobs, jobId)) {
+          var res = window.__chatoffJobs[jobId];
+          delete window.__chatoffJobs[jobId];
+          delete window.__chatoffCancelled[jobId];
+          return JSON.stringify(res);
+        }
+        return 'PENDING';
+      };
+
+      window.chatoffStartRender = function (jobId, latex, isDisplay, colorHex, fontSizePx, dpr) {
+        try {
+          if (!jobId || typeof jobId !== 'string') {
+            return 'ERROR:Invalid jobId';
+          }
+          delete window.__chatoffCancelled[jobId];
+          delete window.__chatoffJobs[jobId];
+
+          if (!window.__chatoffMathJaxReady || !window.MathJax || typeof window.MathJax.tex2svg !== 'function') {
+            window.__chatoffJobs[jobId] = { ok: false, error: 'MathJax not ready' };
+            return 'STARTED';
+          }
+          if (typeof latex !== 'string' || latex.trim().length === 0 || latex.length > MAX_LATEX_LENGTH) {
+            window.__chatoffJobs[jobId] = { ok: false, error: 'Invalid or oversized LaTeX input' };
+            return 'STARTED';
+          }
+
+          var safeColor = sanitizeHexColor(colorHex);
+          var safeFontSize = Math.max(10, Math.min(40, Number(fontSizePx) || 15));
+          var safeDpr = Math.max(1, Math.min(4, Number(dpr) || 2));
+
+          var stage = document.getElementById('stage');
+          stage.style.fontSize = safeFontSize + 'px';
+          stage.style.color = safeColor;
+
+          var exPx = measureExPx(stage, safeFontSize);
+
+          if (typeof window.MathJax.texReset === 'function') {
+            window.MathJax.texReset();
+          }
+
+          var container = window.MathJax.tex2svg(latex, {
+            display: Boolean(isDisplay),
+            em: safeFontSize,
+            ex: exPx,
+            containerWidth: Math.round(80 * safeFontSize)
+          });
+
+          var svgEl = container ? container.querySelector('svg') : null;
+          if (!svgEl) {
+            window.__chatoffJobs[jobId] = { ok: false, error: 'MathJax produced no SVG output' };
+            return 'STARTED';
+          }
+
+          // Check for MathJax merror nodes (syntax/TeX errors)
+          if (svgEl.querySelector('g[data-mml-node="merror"]')) {
+            window.__chatoffJobs[jobId] = { ok: false, error: 'TeX syntax error in expression' };
+            return 'STARTED';
+          }
+
+          var mountWrapper = document.createElement('span');
+          mountWrapper.appendChild(container);
+          stage.appendChild(mountWrapper);
+
+          var rect = svgEl.getBoundingClientRect();
+          var verticalAlignPx = parseVerticalAlignPx(svgEl, exPx);
+
+          // Remove from live DOM immediately after measurement
+          stage.removeChild(mountWrapper);
+
+          var cssWidth = Math.ceil(rect.width);
+          var cssHeight = Math.ceil(rect.height);
+
+          if (!isFinite(cssWidth) || !isFinite(cssHeight) || cssWidth <= 0 || cssHeight <= 0) {
+            window.__chatoffJobs[jobId] = { ok: false, error: 'Zero-dimension SVG output' };
+            return 'STARTED';
+          }
+
+          var totalCssWidth = cssWidth + PADDING_CSS_PX * 2;
+          var totalCssHeight = cssHeight + PADDING_CSS_PX * 2;
+
+          // Bound pixel buffer dimensions safely to avoid OOM on mid-range devices
+          var effectiveScale = safeDpr;
+          if (totalCssWidth * effectiveScale > MAX_BITMAP_WIDTH) {
+            effectiveScale = Math.max(1, MAX_BITMAP_WIDTH / totalCssWidth);
+          }
+          if (totalCssHeight * effectiveScale > MAX_BITMAP_HEIGHT) {
+            effectiveScale = Math.max(1, Math.min(effectiveScale, MAX_BITMAP_HEIGHT / totalCssHeight));
+          }
+
+          var pixelWidth = Math.max(1, Math.min(MAX_BITMAP_WIDTH, Math.ceil(totalCssWidth * effectiveScale)));
+          var pixelHeight = Math.max(1, Math.min(MAX_BITMAP_HEIGHT, Math.ceil(totalCssHeight * effectiveScale)));
+
+          var svgClone = svgEl.cloneNode(true);
+          svgClone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+          svgClone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+          svgClone.setAttribute('width', cssWidth + 'px');
+          svgClone.setAttribute('height', cssHeight + 'px');
+          svgClone.setAttribute('color', safeColor);
+          svgClone.style.color = safeColor;
+          svgClone.style.verticalAlign = '0';
+          svgClone.style.overflow = 'visible';
+
+          // Explicitly resolve currentColor inside standalone SVG documents
+          var styleNode = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+          styleNode.textContent = 'svg, g, path, rect, line, text { color: ' + safeColor + '; }';
+          svgClone.insertBefore(styleNode, svgClone.firstChild);
+
+          var serialized = new XMLSerializer().serializeToString(svgClone);
+          var svgDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(serialized);
+
+          var img = new Image();
+          img.onload = function () {
+            if (window.__chatoffCancelled[jobId]) {
+              delete window.__chatoffCancelled[jobId];
+              return;
+            }
+            try {
+              var canvas = document.createElement('canvas');
+              canvas.width = pixelWidth;
+              canvas.height = pixelHeight;
+              var ctx = canvas.getContext('2d');
+              if (!ctx) {
+                window.__chatoffJobs[jobId] = { ok: false, error: '2D canvas unavailable' };
+                return;
+              }
+              ctx.clearRect(0, 0, pixelWidth, pixelHeight);
+              ctx.scale(effectiveScale, effectiveScale);
+              ctx.drawImage(img, PADDING_CSS_PX, PADDING_CSS_PX, cssWidth, cssHeight);
+
+              var dataUrl = canvas.toDataURL('image/png');
+              var prefix = 'data:image/png;base64,';
+              if (dataUrl.indexOf(prefix) !== 0) {
+                window.__chatoffJobs[jobId] = { ok: false, error: 'Invalid PNG data URL' };
+                return;
+              }
+              window.__chatoffJobs[jobId] = {
+                ok: true,
+                pngBase64: dataUrl.slice(prefix.length),
+                widthPx: totalCssWidth,
+                heightPx: totalCssHeight,
+                verticalAlignPx: verticalAlignPx,
+                padPx: PADDING_CSS_PX
+              };
+            } catch (drawErr) {
+              window.__chatoffJobs[jobId] = {
+                ok: false,
+                error: String(drawErr && drawErr.message ? drawErr.message : drawErr)
+              };
+            }
+          };
+
+          img.onerror = function () {
+            if (window.__chatoffCancelled[jobId]) {
+              delete window.__chatoffCancelled[jobId];
+              return;
+            }
+            window.__chatoffJobs[jobId] = { ok: false, error: 'Failed to decode MathJax SVG image' };
+          };
+
+          img.src = svgDataUrl;
+          return 'STARTED';
+        } catch (err) {
+          window.__chatoffJobs[jobId] = {
+            ok: false,
+            error: String(err && err.message ? err.message : err)
+          };
+          return 'STARTED';
+        }
+      };
+    })();
+  </script>
+  <script src="./tex-svg-full.js"></script>
+</head>
+<body>
+  <div id="stage"><span id="ex-probe"></span></div>
+</body>
+</html>

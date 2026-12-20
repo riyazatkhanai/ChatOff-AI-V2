@@ -1,0 +1,10 @@
+{
+  "name": "CHATOFF AI",
+  "description": "Your Personal AI Education Assistant. Developed by Riyazat Khan Shaukat Khan — learn with six dedicated subject teachers, Start New Chat, visual diagrams, and local chat history.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

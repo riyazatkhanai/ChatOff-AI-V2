@@ -1,0 +1,234 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --font-body: "DM Sans", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+    /* Canonical Android Light Theme Tokens (Color.kt & Theme.kt) */
+    --color-canvas: #F4FAF7;
+    --color-surface: #FFFFFF;
+    --color-surface-variant: #E7F4ED;
+    --color-primary: #059669;
+    --color-on-primary: #FFFFFF;
+    --color-primary-container: #E7F4ED;
+    --color-on-primary-container: #064E3B;
+    --color-text-primary: #0F172A;
+    --color-text-secondary: #475569;
+    --color-border: #D5E6DD;
+    --color-error: #DC2626;
+    --color-focus-ring: #059669;
+
+    /* Reading Text Scale multiplier (Small: 0.9, Standard: 1, Large: 1.15) */
+    --chat-text-scale: 1;
+  }
+
+  .dark {
+    /* Canonical Android Dark Theme Tokens (Color.kt & Theme.kt) */
+    --color-canvas: #0B1215;
+    --color-surface: #121E23;
+    --color-surface-variant: #192A30;
+    --color-primary: #10B981;
+    --color-on-primary: #042F21;
+    --color-primary-container: #10372B;
+    --color-on-primary-container: #A7F3D0;
+    --color-text-primary: #EDF4F0;
+    --color-text-secondary: #94A8A0;
+    --color-border: #22363D;
+    --color-error: #F87171;
+    --color-focus-ring: #10B981;
+  }
+
+  body {
+    font-family: var(--font-body);
+    background-color: var(--color-canvas);
+    color: var(--color-text-primary);
+    margin: 0;
+    padding: 0;
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Global keyboard focus visibility */
+  :where(button, a, input, textarea, select, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Android Type.kt scaled reading typography (bodyLarge 15sp/23sp, bodyMedium 14sp/21sp, titleMedium 16sp/22sp) */
+.chat-prose {
+  font-size: calc(0.9375rem * var(--chat-text-scale));
+  line-height: 1.533;
+}
+
+.reading-body {
+  font-size: calc(0.9375rem * var(--chat-text-scale));
+  line-height: 1.533;
+}
+
+.reading-body-sm {
+  font-size: calc(0.875rem * var(--chat-text-scale));
+  line-height: 1.5;
+}
+
+.reading-title {
+  font-size: calc(1rem * var(--chat-text-scale));
+  line-height: 1.375;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Safe-area bottom inset handling for mobile notch/home-indicator devices */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pb-safe-bottom-nav {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.pb-safe-composer {
+  padding-bottom: calc(0.625rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Respect user reduced-motion preferences globally */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Subtle custom scrollbars for chat & drawer */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.14);
+  border-radius: 9999px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(237, 244, 240, 0.16);
+}
+
+/* Bundled MathJax 3 SVG typography & responsive horizontal scroll */
+.chatoff-math-svg {
+  unicode-bidi: isolate;
+}
+
+.chatoff-math-svg svg {
+  display: inline-block;
+  max-width: none;
+  color: inherit;
+  overflow: visible;
+}
+
+.chatoff-math-inline svg {
+  font-size: 1.04em;
+}
+
+.chatoff-math-display svg {
+  font-size: 1.12em;
+}
+
+.chatoff-math-block {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Phase 10: ChatGPT-level Educational Response Typography Hierarchy (scaled by --chat-text-scale) */
+.edu-prose {
+  font-size: calc(0.9375rem * var(--chat-text-scale));
+  line-height: 1.72;
+  letter-spacing: 0.002em;
+}
+
+.dark .edu-prose {
+  letter-spacing: 0.008em;
+}
+
+.edu-h1 {
+  font-size: calc(1.5rem * var(--chat-text-scale)); /* 24px mobile */
+  line-height: 1.26;
+}
+
+.edu-h2 {
+  font-size: calc(1.25rem * var(--chat-text-scale)); /* 20px mobile */
+  line-height: 1.32;
+}
+
+.edu-h3 {
+  font-size: calc(1.125rem * var(--chat-text-scale)); /* 18px mobile */
+  line-height: 1.38;
+}
+
+.edu-h4 {
+  font-size: calc(1rem * var(--chat-text-scale)); /* 16px mobile */
+  line-height: 1.44;
+}
+
+.edu-p {
+  margin: 0;
+}
+
+.edu-list {
+  margin: 0;
+}
+
+.edu-list li::marker {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+@media (min-width: 768px) {
+  .edu-prose {
+    font-size: calc(1rem * var(--chat-text-scale)); /* 16px desktop */
+  }
+
+  .edu-h1 {
+    font-size: calc(1.75rem * var(--chat-text-scale)); /* 28px desktop */
+    line-height: 1.22;
+  }
+
+  .edu-h2 {
+    font-size: calc(1.375rem * var(--chat-text-scale)); /* 22px desktop */
+    line-height: 1.28;
+  }
+
+  .edu-h3 {
+    font-size: calc(1.1875rem * var(--chat-text-scale)); /* 19px desktop */
+    line-height: 1.35;
+  }
+
+  .edu-h4 {
+    font-size: calc(1.0625rem * var(--chat-text-scale)); /* 17px desktop */
+    line-height: 1.4;
+  }
+}
+
+

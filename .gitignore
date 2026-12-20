@@ -1,0 +1,37 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env
+.env.*
+.env*
+!.env.example
+public/assets/aistudio/.env*
+android/local.properties
+android/keystore.properties
+android/app/google-services.json
+android/app/src/*/google-services.json
+
+# Local IDE files
+.idea/
+
+# Android build artifacts
+*.apk
+*.aab
+
+# Local IDE files
+.idea/
+
+# Android build artifacts
+*.apk
+*.aab
+
+# Google AI Studio temporary files
+.aistudio/
+
+# Gradle caches and local backups
+.gradle/
+**/.gradle/
+*.bak

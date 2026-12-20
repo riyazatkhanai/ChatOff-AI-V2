@@ -1,0 +1,19 @@
+# Render Free Tier Blueprint for CHATOFF AI v1.1 Gemini Backend
+# Free tier: $0/month, no credit card required, automatic HTTPS, 750 hours/month
+# Free-tier limitation: Spins down after 15 minutes of inactivity (~30-50s cold wake)
+services:
+  - type: web
+    name: chatoff-ai-gemini-backend-v2
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: ./node_modules/.bin/tsx server.ts
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: GEMINI_API_KEY
+        sync: false
+
